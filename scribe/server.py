@@ -52,10 +52,11 @@ class ScribeAgentExecutor(AgentExecutor):
             message=new_text_message("Scribe is tailoring your application..."),
         )
         try:
-            job = parse_request(get_message_text(context.message) or "")
+            job, visitor_key = parse_request(get_message_text(context.message) or "")
             # run_scribe is sync and the Gemini call takes seconds: keep it
-            # off the event loop.
-            result = await asyncio.to_thread(run_scribe, job)
+            # off the event loop. The visitor key is used for this task
+            # only — never stored, never logged.
+            result = await asyncio.to_thread(run_scribe, job, visitor_key)
             payload = result.model_dump_json(indent=2)
         except Exception as exc:
             payload = f"Scribe failed: {exc}"

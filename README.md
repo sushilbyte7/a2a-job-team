@@ -9,6 +9,9 @@ agents to other agents — and almost nobody has built on it yet. This is a
 working demo of that missing layer, with the full handoff visible in a live
 trace UI.
 
+The UI uses a monospace "Mono" design direction — stone surface, terminal
+green, JetBrains Mono throughout (self-hosted, fetched at build time).
+
 ## How it works
 
 ```
@@ -29,6 +32,19 @@ You → React trace UI (:5173) ──SSE──> Coordinator (:8000, FastAPI + A2
 
 Why two frameworks: that *is* the point. Without A2A, a LangGraph agent and a
 plain-Python agent cannot talk. The protocol is the product.
+
+## Live demo
+
+**Live demo:** <!-- LIVE-URL: parent fills this in after deploy -->
+
+The hosted demo runs all three servers in one container. It is bring-
+your-own-key: paste your own Gemini API key in the UI once and it is
+saved in your browser (local storage) — you will not be asked again on
+that browser. The key is sent only with your own run, forwarded to
+Scribe for that request, and never stored or logged on the server.
+Without a key the pipeline still runs end to end and Scribe returns an
+honest template draft, labelled demo mode in the UI. The free container
+sleeps after idle, so the first open can take a minute to wake.
 
 ## Quickstart
 
@@ -56,8 +72,10 @@ cd ui && npm install && npm run dev   # :5173
 
 Open http://127.0.0.1:5173, enter a role + location, and watch the trace.
 
-No key? Set `SCRIBE_DRY_RUN=1` for Scribe — it returns a template tailoring
-instead of calling Gemini, so the whole pipeline still runs end to end.
+No key? Scribe returns a template tailoring instead of calling Gemini
+(`SCRIBE_DRY_RUN=1` forces this locally), so the whole pipeline still
+runs end to end. In the hosted demo, visitors can save their own key
+in the UI instead — see Live demo above.
 
 ## Cost
 
@@ -75,8 +93,10 @@ instead of calling Gemini, so the whole pipeline still runs end to end.
 - **Free-tier limits.** Gemini free tier rate-limits (Scribe retries 429/503
   with backoff); `ddgs` search mirrors are flaky (Scout retries each backend,
   the Coordinator retries Scout once).
-- **Local only.** All four servers run on your machine; there is no hosted
-  deployment, auth, or multi-user support.
+- **Hosted demo is single-container.** Scout, Scribe and the Coordinator
+  run in one free container (512 MB, sleeps after idle); there is no
+  auth or multi-user support, and your Gemini key never leaves your
+  browser except with your own run.
 - **Gemini model note (Nov 2026).** `gemini-2.5-flash` is retired for new API
   keys (404); Scribe defaults to `gemini-3.5-flash`, overridable with
   `GEMINI_MODEL`.

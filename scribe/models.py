@@ -21,3 +21,4 @@ class TailoredApplication(BaseModel):
     cover_note: str = ""
     model: str = ""
     dry_run: bool = False
+    note: str = ""  # honest mode note (demo template / fallback reason)

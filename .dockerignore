@@ -1,0 +1,9 @@
+.git
+.venv
+__pycache__
+*.pyc
+.env
+ui/node_modules
+ui/dist
+day1-hello
+demo

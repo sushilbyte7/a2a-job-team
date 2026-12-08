@@ -78,16 +78,13 @@ is known, and one specific project that fits this role.
 """
 
 
-def _call_gemini(prompt: str, model: str) -> str:
-    """One Gemini call with retries on rate limits / transient 5xx."""
-    from google import genai
+def _call_gemini(prompt: str, model: str, api_key: str) -> str:
+    """One Gemini call with retries on rate limits / transient 5xx.
 
-    api_key = os.environ.get("GEMINI_API_KEY")
-    if not api_key:
-        raise RuntimeError(
-            "GEMINI_API_KEY is not set. Put it in .env (see .env.example) "
-            "or run with SCRIBE_DRY_RUN=1 for a no-LLM template tailoring."
-        )
+    The key comes from the caller: the visitor's own key (BYOK, sent per
+    request, never stored or logged here) or the server's env key.
+    """
+    from google import genai
     client = genai.Client(api_key=api_key)
     last_error: Exception | None = None
     for attempt in range(1, MAX_ATTEMPTS + 1):
@@ -151,7 +148,7 @@ def _parse_output(text: str, job: TailorRequest, model: str) -> TailoredApplicat
     )
 
 
-def _dry_run_tailor(job: TailorRequest) -> TailoredApplication:
+def _dry_run_tailor(job: TailorRequest, note: str = "") -> TailoredApplication:
     """Template tailoring, no LLM. Honest about what it is (dry_run: true)."""
     role = job.title or "this role"
     company = job.company or "your team"
@@ -169,25 +166,51 @@ def _dry_run_tailor(job: TailorRequest) -> TailoredApplication:
     return TailoredApplication(
         job=job, bullets=bullets, cover_note=cover_note,
         model="dry-run-template", dry_run=True,
+        note=note or "Demo mode: template draft. Add your own Gemini key for an AI-written draft.",
     )
 
 
-def run_scribe(job: TailorRequest) -> TailoredApplication:
-    if os.environ.get("SCRIBE_DRY_RUN") == "1":
+def run_scribe(job: TailorRequest, api_key: str | None = None) -> TailoredApplication:
+    """Tailor one application.
+
+    Key order: the visitor's own key for this request (BYOK) wins, then
+    the server env key. No key at all (or SCRIBE_DRY_RUN=1 with no
+    visitor key) -> honest template draft. A failing key (invalid,
+    quota) falls back to the template with a note — never a crash, and
+    the key itself is never logged or echoed.
+    """
+    visitor_key = (api_key or "").strip()
+    key = visitor_key or os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key or (os.environ.get("SCRIBE_DRY_RUN") == "1" and not visitor_key):
         return _dry_run_tailor(job)
     prompt = build_prompt(job, load_profile())
-    text = _call_gemini(prompt, DEFAULT_MODEL)
+    try:
+        text = _call_gemini(prompt, DEFAULT_MODEL, key)
+    except Exception:  # noqa: BLE001 — any Gemini failure -> template
+        return _dry_run_tailor(
+            job,
+            note="Gemini call failed (key invalid or quota used up) — template draft shown instead. Check your key in Settings.",
+        )
     return _parse_output(text, job, DEFAULT_MODEL)
 
 
-def parse_request(text: str) -> TailorRequest:
-    """Accept JSON {"title": ..., "company": ..., ...} or a plain job title."""
+def parse_request(text: str) -> tuple[TailorRequest, str | None]:
+    """Parse a Scribe task. Returns (job, visitor Gemini key or None).
+
+    Accepts {"job": {...}, "gemini_api_key": "..."} (Coordinator BYOK
+    shape), plain job JSON {"title": ...}, or a plain job title. The key
+    is returned separately so it never lands in the job model — and
+    therefore never in the result artifact the UI displays.
+    """
     text = (text or "").strip()
     if not text:
         raise ValueError("Empty request — send a job as JSON or a job title.")
     if text.startswith("{"):
         try:
-            return TailorRequest(**json.loads(text))
-        except (json.JSONDecodeError, ValueError) as exc:
+            data = json.loads(text)
+            if isinstance(data, dict) and "job" in data:
+                return TailorRequest(**data["job"]), (data.get("gemini_api_key") or None)
+            return TailorRequest(**data), None
+        except (json.JSONDecodeError, ValueError, TypeError) as exc:
             raise ValueError(f"Could not parse job JSON: {exc}") from exc
-    return TailorRequest(title=text)
+    return TailorRequest(title=text), None

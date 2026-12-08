@@ -148,7 +148,11 @@ async def _send_task(
         await client.close()
 
 
-async def run_pipeline(role: str, location: str) -> AsyncIterator[dict[str, Any]]:
+async def run_pipeline(
+    role: str, location: str, gemini_api_key: str | None = None
+) -> AsyncIterator[dict[str, Any]]:
+    # gemini_api_key is the visitor's own key (BYOK): forwarded to Scribe
+    # for this run only, never stored, never put in a trace event.
     """Yield trace events, ending with a 'result' event carrying the payload."""
     seq = 0
 
@@ -251,10 +255,12 @@ async def run_pipeline(role: str, location: str) -> AsyncIterator[dict[str, Any]
         yield event("scribe", "discovered", scribe_info)
         yield event("scribe", "task_sent", {
             "title": top_job.get("title"), "company": top_job.get("company"),
+            "key_source": "visitor" if gemini_api_key else "none",
         })
         try:
             scribe_text = await _send_task(
-                httpx_client, scribe_card, "Scribe", json.dumps(top_job),
+                httpx_client, scribe_card, "Scribe",
+                json.dumps({"job": top_job, "gemini_api_key": gemini_api_key}),
             )
         except Exception as exc:
             yield event("scribe", "failed", {"error": str(exc)})
@@ -278,6 +284,7 @@ async def run_pipeline(role: str, location: str) -> AsyncIterator[dict[str, Any]
         yield event("scribe", "completed", {
             "bullets": len(application.get("bullets", [])),
             "model": application.get("model"),
+            "dry_run": application.get("dry_run", False),
         })
 
     yield event("coordinator", "result", {
@@ -286,11 +293,13 @@ async def run_pipeline(role: str, location: str) -> AsyncIterator[dict[str, Any]
     })
 
 
-async def run_pipeline_sync(role: str, location: str) -> dict[str, Any]:
+async def run_pipeline_sync(
+    role: str, location: str, gemini_api_key: str | None = None
+) -> dict[str, Any]:
     """Run the pipeline and collect the trace + final result in one dict."""
     trace: list[dict[str, Any]] = []
     result: dict[str, Any] = {}
-    async for evt in run_pipeline(role, location):
+    async for evt in run_pipeline(role, location, gemini_api_key):
         if evt["event"] == "result":
             result = evt["detail"]
         else:
