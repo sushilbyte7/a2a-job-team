@@ -181,6 +181,8 @@ def run_scribe(job: TailorRequest, api_key: str | None = None) -> TailoredApplic
     """
     visitor_key = (api_key or "").strip()
     key = visitor_key or os.environ.get("GEMINI_API_KEY", "").strip()
+    if key.lower() in {"disabled", "none", "placeholder", "changeme"}:
+        key = ""  # some hosts force a value; these mean "no key"
     if not key or (os.environ.get("SCRIBE_DRY_RUN") == "1" and not visitor_key):
         return _dry_run_tailor(job)
     prompt = build_prompt(job, load_profile())
