@@ -9,8 +9,10 @@ agents to other agents — and almost nobody has built on it yet. This is a
 working demo of that missing layer, with the full handoff visible in a live
 trace UI.
 
-The UI uses a monospace "Mono" design direction — stone surface, terminal
-green, JetBrains Mono throughout (self-hosted, fetched at build time).
+The UI uses an electric-blue design direction — dotted blue field, white
+cards with hard offset shadows, a yellow sticker accent, Clash Display /
+General Sans / JetBrains Mono type (self-hosted, fetched at build time;
+see TYPOGRAPHY.md).
 
 ## How it works
 
